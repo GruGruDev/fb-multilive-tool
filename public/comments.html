@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tổng hợp Bình luận Live (Multi-Page Widget)</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --card: #171c28;
+      --border: #283044;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    body.transparent {
+      background: rgba(13, 16, 23, 0.72);
+    }
+    .header {
+      padding: 10px 14px;
+      background: #131722;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .header h1 {
+      font-size: 0.98rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      background: #1e2433;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: #293247; }
+    .filters {
+      padding: 8px 14px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: #111520;
+    }
+    .filter-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-pill.active {
+      color: #fff;
+      border-color: #3b82f6;
+      background: rgba(59, 130, 246, 0.25);
+    }
+    .feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .comment-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 8px;
+      padding: 9px 12px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .comment-item.done {
+      opacity: 0.45;
+    }
+    .comment-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+    .meta-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .channel-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: #fff;
+    }
+    .author {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: #fff;
+    }
+    .time {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .message {
+      font-size: 0.92rem;
+      line-height: 1.4;
+      color: #e2e8f0;
+      word-break: break-word;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      margin-top: 40px;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1><span class="live-dot"></span> Bình luận Live Tổng hợp</h1>
+    <div class="controls">
+      <button class="btn" id="btnToggleTransparent">Nền trong suốt</button>
+      <button class="btn" id="btnClear">Xóa lịch sử</button>
+      <a class="btn" href="/" style="text-decoration:none;">Về Control Center</a>
+    </div>
+  </div>
+
+  <div class="filters" id="filterBar">
+    <button class="filter-pill active" data-id="all">Tất cả kênh</button>
+  </div>
+
+  <div class="feed" id="feed">
+    <div class="empty">Đang chờ bình luận từ các kênh đang phát Live...</div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const feed = document.getElementById('feed');
+    const filterBar = document.getElementById('filterBar');
+    const btnClear = document.getElementById('btnClear');
+    const btnToggleTransparent = document.getElementById('btnToggleTransparent');
+
+    let allComments = [];
+    let channels = [];
+    let activeFilter = 'all';
+    const doneSet = new Set();
+
+    if (new URLSearchParams(location.search).get('transparent') === '1') {
+      document.body.classList.add('transparent');
+    }
+
+    btnToggleTransparent.addEventListener('click', () => {
+      document.body.classList.toggle('transparent');
+    });
+
+    function esc(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function fmtTime(ts) {
+      const d = new Date(ts || Date.now());
+      return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function renderFilters() {
+      const pills = ['<button class="filter-pill ' + (activeFilter === 'all' ? 'active' : '') + '" data-id="all">Tất cả kênh</button>'];
+      for (const ch of channels) {
+        const active = activeFilter === ch.id ? 'active' : '';
+        pills.push(
+          `<button class="filter-pill ${active}" data-id="${esc(ch.id)}" style="border-color:${ch.color}66">${esc(ch.name)}</button>`
+        );
+      }
+      filterBar.innerHTML = pills.join('');
+    }
+
+    function renderComments() {
+      const list = activeFilter === 'all'
+        ? allComments
+        : allComments.filter((c) => c.accountId === activeFilter);
+
+      if (list.length === 0) {
+        feed.innerHTML = '<div class="empty">Chưa có bình luận nào. Khi khách bình luận trên bất kỳ Page/Nick nào, tin nhắn sẽ hiện ở đây.</div>';
+        return;
+      }
+
+      feed.innerHTML = list
+        .map((c) => {
+          const isDone = doneSet.has(c.uid) ? 'done' : '';
+          const modeLabel = c.channelMode === 'api' ? 'Fanpage' : 'Nick/Web';
+          return `
+            <div class="comment-item ${isDone}" data-uid="${esc(c.uid)}" style="border-left-color:${c.channelColor}">
+              <div class="comment-meta">
+                <div class="meta-left">
+                  <span class="channel-badge" style="background:${c.channelColor}">${esc(c.channelName)} (${modeLabel})</span>
+                  <span class="author">${esc(c.author)}</span>
+                </div>
+                <span class="time">${fmtTime(c.createdAt)}</span>
+              </div>
+              <div class="message">${esc(c.message)}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    filterBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-pill');
+      if (!btn) return;
+      activeFilter = btn.dataset.id;
+      renderFilters();
+      renderComments();
+    });
+
+    feed.addEventListener('click', (e) => {
+      const item = e.target.closest('.comment-item');
+      if (!item) return;
+      const uid = item.dataset.uid;
+      if (doneSet.has(uid)) doneSet.delete(uid);
+      else doneSet.add(uid);
+      renderComments();
+    });
+
+    btnClear.addEventListener('click', async () => {
+      await fetch('/api/comments/clear', { method: 'POST' });
+    });
+
+    async function loadInitial() {
+      const res = await fetch('/api/comments');
+      const data = await res.json();
+      channels = data.channels || [];
+      allComments = data.comments || [];
+      renderFilters();
+      renderComments();
+    }
+
+    socket.on('state:refresh', (state) => {
+      channels = (state.accounts || []).map((a, idx) => ({
+        id: a.id,
+        name: a.name,
+        mode: a.mode,
+        color: ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f97316'][idx % 7]
+      }));
+      renderFilters();
+    });
+
+    socket.on('comments:init', (list) => {
+      if (Array.isArray(list)) {
+        allComments = list;
+        renderComments();
+      }
+    });
+
+    socket.on('comments:new', (items) => {
+      allComments.push(...items);
+      if (allComments.length > 250) allComments = allComments.slice(-250);
+      renderComments();
+    });
+
+    socket.on('comments:cleared', () => {
+      allComments = [];
+      doneSet.clear();
+      renderComments();
+    });
+
+    loadInitial();
+  </script>
+</body>
+</html>

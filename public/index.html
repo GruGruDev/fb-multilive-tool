@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FB Multi-Live Control Center</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-dot"></div>
+        <div>
+          <h1>FB Multi-Live Control Center</h1>
+          <p class="subtitle">Điều khiển phát live đa tài khoản &amp; Fanpage từ 1 màn hình</p>
+        </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-pill"><span>Tổng kênh</span><strong id="statTotal">0</strong></div>
+        <div class="stat-pill warn"><span>Chờ luồng</span><strong id="statWaiting">0</strong></div>
+        <div class="stat-pill ready"><span>Sẵn sàng</span><strong id="statReady">0</strong></div>
+        <div class="stat-pill live"><span>Đang LIVE</span><strong id="statLive">0</strong></div>
+        <a class="btn btn-secondary" href="/comments.html" target="_blank" style="text-decoration:none;">Widget Bình luận</a>
+      </div>
+    </header>
+
+    <section class="panel relay-panel">
+      <div class="panel-header">
+        <h2>Bộ nhận &amp; Nhân luồng RTMP (PRISM Điện thoại → PC → Facebook)</h2>
+        <div class="toggles">
+          <label class="switch-label" title="Tự động bật MediaMTX và FFmpeg nhân luồng khi bấm Chuẩn bị">
+            <input type="checkbox" id="toggleAutoStartRelay" />
+            <span>Tự động nhân luồng FFmpeg</span>
+          </label>
+          <label class="switch-label" title="Tạo Live Fanpage API ở trạng thái LIVE_NOW để lên sóng ngay khi có luồng">
+            <input type="checkbox" id="toggleApiLiveNow" />
+            <span>Fanpage API: Lên sóng ngay (LIVE_NOW)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="relay-grid">
+        <div class="relay-url-box">
+          <label>Nhập link Custom RTMP này vào PRISM Live Studio trên điện thoại (cùng WiFi):</label>
+          <div class="key-box">
+            <input type="text" id="prismRtmpUrl" readonly value="rtmp://127.0.0.1:1935/live/prism" />
+            <button class="btn btn-secondary" id="btnCopyPrismUrl">Copy Link</button>
+          </div>
+        </div>
+
+        <div class="relay-status-box">
+          <div class="relay-badges">
+            <span class="relay-pill" id="badgeMtx">MediaMTX: Đang tắt</span>
+            <span class="relay-pill" id="badgeFfmpeg">FFmpeg: Đang tắt</span>
+          </div>
+          <div id="relayStatsText" class="hint">Chưa có luồng đang phát.</div>
+        </div>
+
+        <div class="relay-actions">
+          <button class="btn btn-primary btn-sm" id="btnStartRelay">Bật nhận RTMP</button>
+          <button class="btn btn-success btn-sm" id="btnPushFanout">Đẩy FFmpeg ra các kênh</button>
+          <button class="btn btn-secondary btn-sm" id="btnStopFanout">Dừng FFmpeg</button>
+          <button class="btn btn-danger btn-sm" id="btnStopRelay">Tắt RTMP</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel broadcast-panel">
+      <div class="panel-header">
+        <h2>Cấu hình Phiên Live Chung</h2>
+        <div class="toggles">
+          <label class="switch-label" title="Tự động bấm Phát Live ngay khi Facebook nhận được luồng video từ PRISM/OBS">
+            <input type="checkbox" id="toggleAutoGoLive" />
+            <span>Tự động Phát Live khi có luồng</span>
+          </label>
+          <label class="switch-label" title="Chạy trình duyệt ở chế độ ẩn (không hiện cửa sổ Chrome)">
+            <input type="checkbox" id="toggleHeadless" />
+            <span>Ẩn trình duyệt (Headless)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="broadcast-grid">
+        <div class="form-group">
+          <label for="globalTitle">Tiêu đề Live (Title)</label>
+          <input type="text" id="globalTitle" placeholder="Nhập tiêu đề chung cho các kênh..." />
+        </div>
+        <div class="form-group">
+          <label for="presetSelect">Mẫu tiêu đề đã lưu</label>
+          <div class="preset-row">
+            <select id="presetSelect">
+              <option value="">-- Chọn mẫu --</option>
+            </select>
+            <button class="btn btn-secondary" id="btnSavePreset" title="Lưu tiêu đề &amp; mô tả hiện tại thành mẫu">Lưu mẫu</button>
+            <button class="btn btn-ghost" id="btnDeletePreset" title="Xóa mẫu đang chọn">Xóa</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="globalDesc">Mô tả Live (Description)</label>
+        <textarea id="globalDesc" rows="2" placeholder="Nhập mô tả chung (link mua hàng, nội dung live...)"></textarea>
+      </div>
+
+      <div class="action-bar">
+        <div class="action-left">
+          <button class="btn btn-primary btn-lg" id="btnPrepareAll">1. Chuẩn bị tất cả (Mở &amp; Lấy Key)</button>
+          <button class="btn btn-secondary btn-lg" id="btnCopyAllKeys">Copy tất cả Stream Key</button>
+        </div>
+        <div class="action-right">
+          <button class="btn btn-success btn-lg" id="btnGoLiveAll">2. Phát Live Tất Cả</button>
+          <button class="btn btn-danger btn-lg" id="btnEndLiveAll">Kết thúc Tất Cả</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel accounts-panel">
+      <div class="panel-header">
+        <h2>Danh sách Tài khoản &amp; Fanpage</h2>
+        <button class="btn btn-primary" id="btnAddAccount">+ Thêm kênh mới</button>
+      </div>
+
+      <div id="accountsList" class="accounts-grid"></div>
+    </section>
+  </div>
+
+  <!-- Modal Thêm / Sửa kênh -->
+  <div id="accountModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Thêm kênh Facebook</h3>
+        <button class="btn-close" id="btnCloseModal">&times;</button>
+      </div>
+      <form id="accountForm">
+        <input type="hidden" id="accId" />
+
+        <div class="form-group">
+          <label for="accName">Tên gợi nhớ (hiển thị trên Tool)</label>
+          <input type="text" id="accName" required placeholder="VD: Nick chính, Page Bán Hàng 1..." />
+        </div>
+
+        <div class="form-group">
+          <label for="accMode">Phương thức điều khiển</label>
+          <select id="accMode">
+            <option value="browser">Trình duyệt (Playwright) — Dùng cho Nick cá nhân &amp; Fanpage</option>
+            <option value="api">Facebook Graph API — Siêu nhanh, chỉ dành cho Fanpage</option>
+          </select>
+        </div>
+
+        <div id="apiFields" class="hidden">
+          <div class="form-group">
+            <label for="accPageId">Facebook Page ID</label>
+            <input type="text" id="accPageId" placeholder="VD: 102938475612345" />
+          </div>
+          <div class="form-group">
+            <label for="accToken">Page Access Token</label>
+            <div class="token-row">
+              <input type="password" id="accToken" placeholder="EAAG..." />
+              <button type="button" class="btn btn-secondary" id="btnVerifyToken">Kiểm tra Token</button>
+            </div>
+            <small id="tokenVerifyResult" class="hint"></small>
+          </div>
+        </div>
+
+        <div id="browserFields">
+          <div class="form-group">
+            <label for="accTargetUrl">Link Live Producer (tùy chọn)</label>
+            <input type="text" id="accTargetUrl" placeholder="Mặc định: https://www.facebook.com/live/producer" />
+            <small class="hint">Để trống nếu phát trên Nick cá nhân. Nếu phát vào Fanpage qua trình duyệt, có thể dán link Live Producer của Page.</small>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="accCustomTitle">Tiêu đề riêng (để trống nếu dùng Tiêu đề chung)</label>
+          <input type="text" id="accCustomTitle" placeholder="Tùy chọn..." />
+        </div>
+
+        <div class="form-group">
+          <label for="accCustomDesc">Mô tả riêng (để trống nếu dùng Mô tả chung)</label>
+          <textarea id="accCustomDesc" rows="2" placeholder="Tùy chọn..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btnCancelModal">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu kênh</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
