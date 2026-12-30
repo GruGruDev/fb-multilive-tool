@@ -50,11 +50,15 @@ class BrowserEngine {
   async launchContext(account, { headless = false, browserExecutable = 'auto' } = {}) {
     await this.closeSession(account.id);
 
+    // On Linux servers without an X server ($DISPLAY), force headless mode to avoid Playwright crash
+    const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+    const effectiveHeadless = hasDisplay ? Boolean(headless) : true;
+
     const profileDir = getProfileDir(account.id);
     const executablePath = resolveExecutable(browserExecutable);
 
     const launchOpts = {
-      headless,
+      headless: effectiveHeadless,
       viewport: { width: 1366, height: 860 },
       args: [
         '--disable-blink-features=AutomationControlled',
@@ -91,6 +95,11 @@ class BrowserEngine {
   }
 
   async openLoginWindow(account, settings = {}) {
+    if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      throw new Error(
+        'Server Ubuntu không có màn hình (DISPLAY) để hiện cửa sổ đăng nhập. Hãy chạy "pm2 stop fb-multilive && npm start" trong MobaXterm (có X11) để đăng nhập 1 lần, hoặc copy thư mục profiles/ từ máy Windows lên.'
+      );
+    }
     const session = await this.launchContext(account, {
       headless: false, // Always visible for login
       browserExecutable: settings.browserExecutable || 'auto'
